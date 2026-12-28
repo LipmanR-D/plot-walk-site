@@ -47,8 +47,8 @@
     <p>Pick the field you are walking. You will need the password from the organizer.</p>
   </div>
   <ul>
-    <li><a class="walk" href="f26lb-t844-round-f1.html" data-study="F26LB T844 Round F1"><span><span class="nm">F26LB T844 Round F1</span><span class="st"></span></span></a></li>
-    <li><a class="walk" href="f26lb-t845-roma-f1.html" data-study="F26LB T845 Roma F1"><span><span class="nm">F26LB T845 Roma F1</span><span class="st"></span></span></a></li>
+    <li><a class="walk" href="f26nap-t853-grape-f1.html" data-study="F26NAP T853 Grape F1"><span><span class="nm">F26NAP T853 Grape F1</span><span class="st"></span></span></a></li>
+    <li><a class="walk" href="f26nap-t854-cherry-f1.html" data-study="F26NAP T854 Cherry F1"><span><span class="nm">F26NAP T854 Cherry F1</span><span class="st"></span></span></a></li>
   </ul>
 
   <section id="mine" hidden>
@@ -70,7 +70,11 @@
 // every walk's entries, one record per (study, grader):
 //
 //   plotwalk:v1:<study>:data:<GRADER> = {grader, study, entries, changed, sentAt}
-//   entries[plot] = {pick, grade, yield, comment, updated, i, rpr, dis, germplasm}
+//   entries[plot] = {grade, yield, comment, updated, i, rpr, dis, germplasm}
+//
+// Pick (Yes/No) was dropped on 2026-12-28 in favor of a required, banded
+// grade (No 1-4 / Maybe 5-6 / Yes 7-10). Entries saved before then may still
+// carry `pick`; see csv().
 //
 // rpr/dis/germplasm/i (walk order) are copied onto each entry so any page can
 // export any walk without decrypting that walk's plot list.
@@ -82,7 +86,7 @@ const PW = (() => {
   const ROOT = "plotwalk:v1:";
   const DATA = ":data:";
   const COLUMNS = ["Grader", "Study", "Plot", "RPR/ID", "Dis Pkg", "Germplasm",
-                   "Pick", "Grade", "Est Yield (Bins/Acre)", "Comment", "Updated"];
+                   "Grade", "Est Yield (Bins/Acre)", "Comment", "Updated"];
 
   function get(key) { try { return localStorage.getItem(key); } catch (e) { return null; } }
   function put(key, value) {
@@ -138,14 +142,20 @@ const PW = (() => {
     const s = v == null ? "" : String(v);
     return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
   }
+  // Never lose an entry: a Pick saved before Pick was dropped is still
+  // exported, in a trailing "Pick" column that appears only when some row in
+  // this file has one. New walks never produce it.
   function csv(docs) {
-    const lines = [COLUMNS.join(",")];
+    const legacy = docs.some(d => Object.values(d.entries).some(e => e.pick));
+    const lines = [COLUMNS.concat(legacy ? ["Pick"] : []).join(",")];
     for (const doc of docs) {
       const rows = Object.entries(doc.entries).sort((a, b) =>
         ((a[1].i ?? 1e9) - (b[1].i ?? 1e9)) || a[0].localeCompare(b[0]));
       for (const [plot, e] of rows) {
-        lines.push([doc.grader, doc.study, plot, e.rpr, e.dis, e.germplasm, e.pick,
-                    e.grade, e.yield, e.comment, e.updated].map(cell).join(","));
+        const row = [doc.grader, doc.study, plot, e.rpr, e.dis, e.germplasm,
+                     e.grade, e.yield, e.comment, e.updated];
+        if (legacy) row.push(e.pick);
+        lines.push(row.map(cell).join(","));
       }
     }
     // BOM so Excel opens accented names correctly.
